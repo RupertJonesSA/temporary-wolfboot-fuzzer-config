@@ -1,0 +1,52 @@
+# Use the official Debian image from Docker Hub
+FROM dakshinatharindu/debian:latest
+
+# Set environment variables
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install dependencies (you can modify this based on your needs)
+RUN apt-get update && apt-get install -y \
+    sudo \
+    git \
+    curl \
+    vim \
+    build-essential \
+    python3 \
+    python3-pip \
+    lsb-release wget software-properties-common gnupg \
+    ninja-build pkg-config libglib2.0-dev \
+    qemu-utils qemu-system-misc \
+    && apt-get clean
+
+# Install Risc-V toolchain
+RUN mkdir -p /opt/riscv
+RUN wget https://github.com/dakshinatharindu/dockerfiles/releases/download/rv32g/riscv.tar.gz
+RUN tar -xvf riscv.tar.gz -C /opt
+ENV PATH="/opt/riscv/bin:${PATH}"
+
+
+RUN bash -c "$(wget -O - https://apt.llvm.org/llvm.sh)"
+
+ENV LLVM_CONFIG_PATH=/usr/bin/llvm-config-18
+
+# Create a new user with a home directory and set a default shell
+RUN useradd -m -s /bin/bash afluser
+
+# Give the new user sudo privileges
+RUN echo 'afluser ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
+
+# Switch to afluser and install Rust
+USER afluser
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+
+# Install just
+RUN wget -qO - 'https://proget.makedeb.org/debian-feeds/prebuilt-mpr.pub' | gpg --dearmor | sudo tee /usr/share/keyrings/prebuilt-mpr-archive-keyring.gpg 1> /dev/null
+RUN echo "deb [arch=all,$(dpkg --print-architecture) signed-by=/usr/share/keyrings/prebuilt-mpr-archive-keyring.gpg] https://proget.makedeb.org prebuilt-mpr $(lsb_release -cs)" | sudo tee /etc/apt/sources.list.d/prebuilt-mpr.list
+RUN sudo apt-get update
+RUN sudo apt-get install -y just
+
+# Set the working directory for the user
+WORKDIR /home/afluser
+
+# Set the default command to bash (this can be modified as needed)
+CMD ["/bin/bash"]
